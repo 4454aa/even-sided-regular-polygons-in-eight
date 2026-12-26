@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>__TITLE__</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden}body{display:grid;place-items:center;background:white;color:#243054;padding-bottom:env(safe-area-inset-bottom);font:14px Arial,sans-serif}
+main{width:100%;display:grid;justify-items:center;gap:clamp(4px,1.6vh,18px)}
+#stage{display:block;width:min(98vw,calc(100vh - 98px),1060px);width:min(98vw,calc(100svh - 98px - env(safe-area-inset-bottom)),1060px);aspect-ratio:1;touch-action:manipulation;cursor:crosshair}
+nav{display:flex;width:min(90vw,468px);align-items:center;justify-content:center;gap:clamp(12px,3.8vw,24px)}
+button{border:0;background:transparent;color:inherit;width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;cursor:pointer}
+#play{background:#243054;color:white}#play:hover{background:#364675}#whole:hover{background:#eff2fa}
+button:active{transform:scale(.94)}:focus-visible{outline:2.5px solid #6e5cc0;outline-offset:3px}
+#track{position:relative;flex:1;height:44px;margin-inline:10px}#line{position:absolute;top:21px;width:100%;height:2px;background:#d8deee}
+#dots{position:absolute;inset:0}#dots i,#cursor{position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:50%}#dots i{width:13px;height:13px;box-shadow:0 0 0 4px white}
+#cursor{width:25px;height:25px;background:#ffffff55;border:2px solid #243054;pointer-events:none}
+input{position:absolute;inset:0 -13px;width:calc(100% + 26px);height:44px;margin:0;appearance:none;background:transparent;cursor:pointer;touch-action:none}input::-webkit-slider-thumb{appearance:none;width:26px;height:44px;background:transparent}input::-moz-range-thumb{border:0;background:transparent}
+@media(max-height:480px){main{gap:2px}#stage{width:min(96vw,calc(100svh - 56px))}button,#track,input{height:38px}button{width:38px}#line{top:18px}}
+</style>
+<main><canvas id="stage" width="1000" height="1000" aria-label="Congruent dissection"></canvas><nav>
+<button id="play" aria-label="Play or pause"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path id="icon" d="M7.5 4.5L20.5 12L7.5 19.5Z"/></svg></button>
+<div id="track"><div id="line"><div id="dots"></div><span id="cursor" style="opacity:0"></span></div><input id="seek" type="range" min="0" max="8000" step="1" value="0" aria-label="Rigid movement timeline"></div>
+<button id="whole" aria-label="Whole dissection"><canvas id="mini" width="114" height="114" style="width:36px;height:36px"></canvas></button>
+</nav></main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D=JSON.parse(document.getElementById('data').textContent),Q=D.parts.length,C=D.colors,$=s=>document.querySelector(s),stage=$('#stage'),ctx=stage.getContext('2d'),seek=$('#seek'),icon=$('#icon'),cursor=$('#cursor');
+let t=0,whole=true,playing=false,selected=-1,last=0;
+seek.max=Q*1000;
+for(let i=0;i<=Q;i++){let e=document.createElement('i');e.style.left=(100*i/Q)+'%';e.style.background=C[i%Q];$('#dots').append(e)}
+function smooth(u){return (1-Math.cos(Math.PI*Math.min(1,Math.max(0,u))))/2}
+function motion(p,m,u){
+ let [x,y]=p,[k,deg,a,b]=m;u=smooth(u);
+ if(k==='flipH')return [x,y*Math.cos(Math.PI*u)];
+ if(k==='flipV')return [x*Math.cos(Math.PI*u),y];
+ let w=deg*Math.PI/180*u;return [a+(x-a)*Math.cos(w)-(y-b)*Math.sin(w),b+(x-a)*Math.sin(w)+(y-b)*Math.cos(w)]
+}
+let bound=1;D.parts.forEach((part,i)=>part.forEach(c=>c.loops.forEach(loop=>loop.forEach(p=>{for(let k=0;k<=40;k++){const a=motion(p,D.moves[i],k/40);bound=Math.max(bound,Math.abs(a[0]),Math.abs(a[1]))}}))));
+const size=stage.width,scale=(size*.44)/bound;
+function path(c,loops,scale,mid,fn=p=>p){
+ c.beginPath();for(let loop of loops){if(!loop.length)continue;let p=fn(loop[0]);c.moveTo(mid-p[1]*scale,mid-p[0]*scale);for(let i=1;i<loop.length;i++){p=fn(loop[i]);c.lineTo(mid-p[1]*scale,mid-p[0]*scale)}c.closePath()}
+}
+function drawPart(c,part,color,scale,mid,alpha=1,fn=p=>p,showLabels=false){
+ part.forEach((f,j)=>{c.save();c.globalAlpha=selected<0?alpha:(j===selected?1:alpha*.1);path(c,f.loops,scale,mid,fn);c.fillStyle=color;c.fill();c.strokeStyle='white';c.lineWidth=c===ctx?1.6:1;c.stroke();
+ if(showLabels&&j===selected){let p=fn(f.centre);c.fillStyle='#243054';c.strokeStyle='white';c.lineWidth=4;c.font='bold 17px Arial';c.textAlign='center';c.textBaseline='middle';c.strokeText(j+1,mid-p[1]*scale,mid-p[0]*scale);c.fillText(j+1,mid-p[1]*scale,mid-p[0]*scale)}c.restore()})
+}
+function base(c,scale,mid,alpha){
+ D.parts.forEach((part,i)=>drawPart(c,part,C[i],scale,mid,alpha,p=>p,c===ctx));
+ path(c,[D.host],scale,mid);c.strokeStyle=alpha===1?'#243054':'#aab4ca';c.lineWidth=c===ctx?1.5:1;c.stroke();
+}
+function render(){
+ ctx.clearRect(0,0,size,size);ctx.fillStyle='white';ctx.fillRect(0,0,size,size);
+ base(ctx,scale,size/2,whole?1:.13);
+ if(!whole){
+  let i=Math.floor(t)%Q,u=t-Math.floor(t),m=D.moves[i];
+  drawPart(ctx,D.parts[i],C[i],scale,size/2,1,p=>motion(p,m,u),true);
+  if(u>0&&u<1&&m[0]==='rot'){ctx.beginPath();ctx.arc(size/2-scale*m[3],size/2-scale*m[2],4,0,Math.PI*2);ctx.fillStyle='#243054';ctx.fill()}
+ }
+ seek.value=Math.round(t*1000);cursor.style.left=(100*t/Q)+'%';cursor.style.opacity=whole?0:1;
+}
+function stop(){playing=false;icon.setAttribute('d','M7.5 4.5L20.5 12L7.5 19.5Z')}
+function frame(now){if(!playing)return;if(!last)last=now;t+=(now-last)/1850;last=now;if(t>=Q){t=Q;stop();whole=true;render();return}render();requestAnimationFrame(frame)}
+$('#play').onclick=()=>{if(playing){stop();return}if(whole||t>=Q)t=0;whole=false;playing=true;last=0;icon.setAttribute('d','M7 5H10V19H7ZM14 5H17V19H14Z');requestAnimationFrame(frame)};
+seek.oninput=()=>{stop();whole=false;t=Number(seek.value)/1000;render()};
+$('#whole').onclick=()=>{stop();whole=true;t=0;selected=-1;render()};
+stage.addEventListener('pointerdown',e=>{if(!whole)return;const r=stage.getBoundingClientRect(),x=(e.clientX-r.left)*size/r.width,y=(e.clientY-r.top)*size/r.height;let hit=-1;for(let part of D.parts)for(let j=0;j<part.length;j++){path(ctx,part[j].loops,scale,size/2);if(ctx.isPointInPath(x,y))hit=j}selected=hit===selected?-1:hit;render()});
+const mi=$('#mini').getContext('2d');base(mi,51,57,1);
+render();
+</script></html>

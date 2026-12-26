@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.log
+*.err
+*.checkpoint
+*.wkb
+*.gif
+*.webp
+*.aux
+*.out
+*.toc
+*.synctex.gz
+.lake/
